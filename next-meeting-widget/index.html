@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Next meeting</title>
+<meta name="claude:search" content="A home-screen style widget that shows your next calendar meeting with a live countdown, two or three things to know before it, the room or location, and a one-tap Join button. Bold blue two-panel card in the style of a phone widget, with the rest of the day listed underneath.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef0f6,#08090d);--ink:light-dark(#14161f,#eef0f6);--mute:light-dark(#5b6072,#9aa0b4);--l:#2335a8;--r:#2a44c4;--y:#f7d154}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,-apple-system,sans-serif;display:grid;place-items:center;padding:24px 16px;overflow-x:clip}
+main{width:100%;max-width:620px}
+.w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.05fr);border-radius:34px;overflow:hidden;color:#fff;box-shadow:0 18px 50px -18px #1b2a8a99;aspect-ratio:2.12/1;min-height:250px}
+.L{background:var(--l);padding:28px 26px 24px;display:flex;flex-direction:column}
+.R{background:var(--r);padding:28px 24px 24px 22px;display:flex;flex-direction:column;gap:10px;overflow:hidden}
+#cd{font-size:22px;font-weight:500;font-variant-numeric:tabular-nums;opacity:.95}
+#t{font-size:clamp(24px,5.4vw,34px);font-weight:800;line-height:1.08;margin:8px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+#when{font-size:14px;opacity:.75;margin-top:6px}
+#join{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:var(--l);font-weight:700;font-size:19px;text-decoration:none;border-radius:999px;min-height:52px;padding:0 18px}
+#join:focus-visible{outline:3px solid var(--y);outline-offset:3px}
+#join[aria-disabled=true]{opacity:.55;pointer-events:none}
+#join svg{flex:none}
+ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+li{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:17px;line-height:1.3}
+li::before{content:"";width:10px;height:10px;border-radius:50%;background:var(--y);margin:6px 0 0 4px}
+li.sk{opacity:.5}
+#loc{display:grid;grid-template-columns:22px minmax(0,1fr);gap:10px;font-size:17px;line-height:1.3;margin-top:auto}
+#loc svg{margin-top:1px}
+#loc[hidden]{display:none}
+.s{font-size:13px;color:var(--mute);margin:14px 6px 0;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#later{margin:18px 4px 0;display:flex;flex-direction:column;gap:2px}
+#later div{display:grid;grid-template-columns:92px minmax(0,1fr);gap:12px;font-size:15px;padding:9px 2px;border-top:1px solid light-dark(#d9dceb,#1e2130)}
+#later b{font-weight:600;font-variant-numeric:tabular-nums;color:var(--mute)}
+#later span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+h2{font-size:13px;font-weight:600;color:var(--mute);margin:26px 6px 4px}
+button{font:inherit;font-size:13px;color:var(--mute);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline;min-height:24px}
+@media(max-width:520px){.w{grid-template-columns:minmax(0,1fr);aspect-ratio:auto;border-radius:28px}.L{padding:22px}.R{padding:20px 22px 22px}#join{margin-top:18px}#loc{margin-top:6px}}
+@media(prefers-reduced-motion:no-preference){.w{transition:transform .2s}}
+</style>
+</head>
+<body>
+<main>
+  <section class="w" aria-live="polite">
+    <div class="L">
+      <div id="cd">Loading…</div>
+      <h1 id="t">Your next meeting</h1>
+      <div id="when"></div>
+      <a id="join" href="#" aria-disabled="true" target="_blank" rel="noopener">
+        <svg width="30" height="22" viewBox="0 0 30 22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><rect x="2" y="3" width="18" height="16" rx="2.5"/><path d="M20 9l7-4v12l-7-4z"/></svg>
+        <span>Join</span>
+      </a>
+    </div>
+    <div class="R">
+      <ul id="pts"><li class="sk">Reading your calendar…</li></ul>
+      <div id="loc" hidden>
+        <svg width="22" height="24" viewBox="0 0 22 24" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="2"><path d="M11 22s8-7.2 8-13a8 8 0 10-16 0c0 5.8 8 13 8 13z"/><circle cx="11" cy="9" r="3"/></svg>
+        <span id="locT"></span>
+      </div>
+    </div>
+  </section>
+  <div class="s"><span id="st">Connecting to Google Calendar…</span><button id="re" type="button">Refresh notes</button></div>
+  <h2 id="lh" hidden>Later</h2>
+  <div id="later"></div>
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const CAL="Google Calendar",GR="Granola";
+let mcp=null,sample=null,events=[],cur=null,calAt=null,noteRun=0;
+
+const parse=p=>{if(typeof p==="string"){try{return JSON.parse(p)}catch(e){return null}}return p};
+const t0=e=>new Date(e.start?.dateTime||e.start?.date+"T00:00:00");
+const t1=e=>new Date(e.end?.dateTime||e.end?.date+"T23:59:59");
+const fmt=d=>d.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+const day=d=>{const n=new Date(),tm=new Date();tm.setDate(n.getDate()+1);if(d.toDateString()===n.toDateString())return"Today";if(d.toDateString()===tm.toDateString())return"Tomorrow";return d.toLocaleDateString([],{weekday:"short",month:"short",day:"numeric"})};
+const strip=h=>h?new DOMParser().parseFromString(String(h).replace(/<\/(p|li|div)>|<br\s*\/?>/gi,"\n"),"text/html").body.textContent.replace(/\n{2,}/g,"\n").trim():"";
+const link=e=>{const u=e.conferenceUrl||e.hangoutLink||e.conferenceData?.videoEntryPoint?.uri||(String(e.location||"").match(/https:\/\/\S+/)||[])[0]||(strip(e.description).match(/https:\/\/(meet\.google|[\w.-]*zoom\.us|teams\.microsoft)\S+/)||[])[0];return u&&/^https:\/\//.test(u)?u:null};
+const isMeeting=e=>{
+  if(e.status==="cancelled"||!e.start?.dateTime)return false;
+  if(["OUT_OF_OFFICE","FOCUS_TIME","WORKING_LOCATION","BIRTHDAY"].includes(e.eventType))return false;
+  const me=(e.attendees||[]).find(a=>a.self);if(me&&me.responseStatus==="declined")return false;
+  return (e.attendees||[]).length>1||!!link(e);
+};
+const people=e=>(e.attendees||[]).filter(a=>!a.self&&!a.resource).map(a=>a.displayName||a.email.split("@")[0].replace(/[._]/g," ").replace(/\b\w/g,c=>c.toUpperCase()));
+const place=e=>{const room=(e.attendees||[]).find(a=>a.resource)?.displayName;const loc=e.location&&!/^https?:/.test(e.location)?e.location.split(",")[0]:room;const v=link(e);return loc?loc+(v?" + video":""):v?(/meet\.google/.test(v)?"Google Meet":/zoom/.test(v)?"Zoom":/teams/.test(v)?"Teams":"Video call"):""};
+
+function tick(){
+  if(!cur){return}
+  const now=Date.now(),s=t0(cur)-now,end=t1(cur)-now;
+  if(end<=0){pick();return}
+  let txt;
+  if(s>0){const m=Math.floor(s/60000),sec=Math.floor(s/1000)%60;txt=m>=60?`In ${Math.floor(m/60)}h ${m%60}m`:`In ${m}:${String(sec).padStart(2,"0")}`;if(m>=60*20)txt=day(t0(cur))+" "+fmt(t0(cur))}
+  else txt=`Now · ${Math.ceil(end/60000)} min left`;
+  $("cd").textContent=txt;
+}
+
+function pick(){
+  const now=Date.now();
+  const list=events.filter(isMeeting).filter(e=>t1(e)>now).sort((a,b)=>t0(a)-t0(b));
+  const next=list[0]||null;
+  const changed=(next?.id||null)!==(cur?.id||null)||(next&&cur&&next.updated!==cur.updated);
+  cur=next;
+  if(!cur){$("cd").textContent="All clear";$("t").textContent="No meetings in the next 7 days";$("when").textContent="";$("join").setAttribute("aria-disabled","true");$("join").removeAttribute("href");setPts(["Nothing to prep"]);$("loc").hidden=true;renderLater([]);return}
+  $("t").textContent=cur.summary||"(No title)";
+  $("when").textContent=`${day(t0(cur))} · ${fmt(t0(cur))}–${fmt(t1(cur))}`;
+  const v=link(cur);
+  if(v){$("join").href=v;$("join").setAttribute("aria-disabled","false")}else{$("join").removeAttribute("href");$("join").setAttribute("aria-disabled","true")}
+  const pl=place(cur);$("loc").hidden=!pl;$("locT").textContent=pl;
+  renderLater(list.slice(1,4));
+  tick();
+  if(changed)notes(false);
+}
+
+function renderLater(l){
+  $("lh").hidden=!l.length;
+  $("later").replaceChildren(...l.map(e=>{const d=document.createElement("div"),b=document.createElement("b"),s=document.createElement("span");const st=t0(e);b.textContent=(day(st)==="Today"?"":day(st)+" ")+fmt(st);s.textContent=e.summary||"(No title)";d.append(b,s);return d}));
+}
+
+function setPts(arr,sk){$("pts").replaceChildren(...arr.slice(0,3).map(x=>{const li=document.createElement("li");li.textContent=x;if(sk)li.className="sk";return li}))}
+
+function fallback(e){
+  const d=strip(e.description).split("\n").map(s=>s.trim()).filter(Boolean);
+  const out=d.slice(0,2).map(s=>s.length>70?s.slice(0,68)+"…":s);
+  const p=people(e);if(p.length)out.push("With "+(p.length>3?p.slice(0,2).join(", ")+` +${p.length-2}`:p.join(", ")));
+  return out.length?out:["No agenda on the invite"];
+}
+
+const KEY="nmw-notes-v1";
+const cacheGet=k=>{try{return JSON.parse(localStorage.getItem(KEY)||"{}")[k]}catch(e){return null}};
+const cacheSet=(k,v)=>{try{const o=JSON.parse(localStorage.getItem(KEY)||"{}");o[k]=v;const ks=Object.keys(o);if(ks.length>30)delete o[ks[0]];localStorage.setItem(KEY,JSON.stringify(o))}catch(e){}};
+
+async function notes(force){
+  const e=cur;if(!e)return;
+  const k=e.id+"|"+e.updated;
+  const run=++noteRun;
+  const hit=!force&&cacheGet(k);
+  if(hit){setPts(hit);return}
+  setPts(fallback(e));
+  if(!sample)return;
+  $("st").textContent="Preparing what you need to know…";
+  let prior="";
+  if(mcp){
+    try{
+      const from=new Date(Date.now()-45*864e5);
+      const r=await Promise.race([mcp.callTool(GR,"search_meetings",{query:(e.summary||"").slice(0,200),from_date:from.getFullYear()+"-"+String(from.getMonth()+1).padStart(2,"0")+"-"+String(from.getDate()).padStart(2,"0"),limit:3,max_participants:5,intent:"Preparing for an upcoming meeting: recalling open items from related past meetings"}),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),12000))]);
+      const p=r?.payload??r;prior=(typeof p==="string"?p:JSON.stringify(p)).slice(0,5000);
+    }catch(err){prior=""}
+  }
+  try{
+    const prompt=`You write the "what I need to know" bullets for a phone home-screen meeting widget for a Head of Product.
+Return JSON: {"points":["...","..."]} with 2 or 3 points, each at most 6 words, in English, imperative or noun phrase (e.g. "Bring the Q1 numbers", "Decide on the team offsite"). Focus on what to bring, decide or follow up. No names of the user. No quotes, no trailing period. If the info is thin, use the agenda/purpose and who is attending.
+
+Meeting title: ${e.summary||""}
+When: ${t0(e).toString()}
+Attendees: ${people(e).join(", ")||"none listed"}
+Invite description: ${strip(e.description).slice(0,2000)||"none"}
+Related past meeting notes (may be empty or unrelated; ignore if unrelated):
+${prior||"none"}`;
+    const j=await sample.json(prompt,{modelTier:"quick"});
+    if(run!==noteRun)return;
+    const pts=(j?.points||[]).map(x=>String(x).trim()).filter(Boolean).slice(0,3);
+    if(pts.length){setPts(pts);cacheSet(k,pts)}
+    status();
+  }catch(err){if(run===noteRun){status(err?.code==="rate_limited"?"Notes paused (rate limit)":null)}}
+}
+
+function status(extra){
+  const parts=[];
+  if(calAt)parts.push("Calendar updated "+fmt(calAt));
+  if(extra)parts.push(extra);
+  $("st").textContent=parts.join(" · ")||"";
+}
+
+$("re").addEventListener("click",()=>notes(true));
+setInterval(tick,1000);
+
+(async()=>{
+  sample=await claude.use("sample");
+  if(!sample)$("re").hidden=true;
+  mcp=await claude.use("mcp");
+  if(!mcp){$("st").textContent="Google Calendar isn't connected for this viewer";$("cd").textContent="—";setPts(["Connect Google Calendar in Claude to see your meetings"]);return}
+  mcp.watchTool(CAL,"list_events",{orderBy:"startTime",pageSize:15},ev=>{
+    if(ev.type==="data"){
+      const p=parse(ev.result?.payload);
+      events=Array.isArray(p)?p:(p?.events||[]);
+      calAt=ev.result?.cache?.storedAt?new Date(ev.result.cache.storedAt):new Date();
+      status();pick();
+    }else if(ev.type==="error"){
+      $("st").textContent="Couldn't reach Google Calendar"+(ev.error?.retryable?" — retrying":"");
+    }
+  },{refetchInterval:300000});
+})();
+}
+</script>
+</body>
+</html>
